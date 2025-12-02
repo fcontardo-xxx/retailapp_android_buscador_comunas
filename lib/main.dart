@@ -11,6 +11,7 @@ import 'package:csv/csv.dart';
 import 'models/registro.dart';
 import 'package:uuid/uuid.dart';
 import 'package:file_picker/file_picker.dart';
+import 'widgets/comuna_search_field.dart'; // ← IMPORTANTE
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -67,7 +68,6 @@ class _HomePageState extends State<HomePage> {
   List<String> sizes = [];
   String? selectedColor;
   String? selectedSize;
-
   final _nombreController = TextEditingController();
   final _instagramController = TextEditingController();
   final _correoController = TextEditingController();
@@ -75,10 +75,8 @@ class _HomePageState extends State<HomePage> {
   String? _rangoEdadSeleccionado;
   String? _lugarResidenciaSeleccionado;
   final _comentariosController = TextEditingController();
-
   Registro? _registroEnEdicion;
   int? _indiceEdicion;
-
   final _uuid = const Uuid();
 
   @override
@@ -104,9 +102,6 @@ class _HomePageState extends State<HomePage> {
     for (var key in tempBox.keys) {
       tempProducts.add(tempBox.get(key));
     }
-
-    // If a CSV-based inventory exists in the temp box, prefer it and ignore the bundled JSON.
-    // Also deduplicate by 'id' to avoid multiple DropdownMenuItems with the same value.
     if (tempProducts.isNotEmpty) {
       final Map<String, Map<String, dynamic>> byId = {};
       for (var p in tempProducts) {
@@ -117,8 +112,6 @@ class _HomePageState extends State<HomePage> {
       }
       return byId.values.toList();
     }
-
-    // Fallback to bundled JSON, but deduplicate there as well.
     final Map<String, Map<String, dynamic>> byIdBase = {};
     for (var p in inventarioBase) {
       try {
@@ -160,7 +153,6 @@ class _HomePageState extends State<HomePage> {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Selecciona un producto')));
       return;
     }
-
     final inventario = await _loadInventarioCompleto();
     final prod = inventario.firstWhere((p) => p['id'] == selectedProduct);
     final nuevoProducto = ProductoEnVenta(
@@ -171,7 +163,6 @@ class _HomePageState extends State<HomePage> {
       categoria: prod['categoria']?.toString(),
       linea: prod['linea']?.toString(),
     );
-
     setState(() {
       _productosEnVenta.add(nuevoProducto);
       selectedProduct = null;
@@ -180,7 +171,6 @@ class _HomePageState extends State<HomePage> {
       colors = [];
       sizes = [];
     });
-
     ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('✅ Producto agregado')));
   }
 
@@ -193,10 +183,8 @@ class _HomePageState extends State<HomePage> {
   Future<void> _mostrarDialogoEditarProducto(BuildContext context, ProductoEnVenta producto, int index) async {
     final inventario = await _loadInventarioCompleto();
     final prodData = inventario.firstWhere((p) => p['id'] == producto.idProducto);
-
     final List<String> coloresDisponibles = List<String>.from(prodData['colores'] ?? []);
     final List<String> tallasDisponibles = List<String>.from(prodData['tallas'] ?? []);
-
     String? colorSeleccionado = producto.color;
     String? tallaSeleccionada = producto.talla;
 
@@ -290,7 +278,6 @@ class _HomePageState extends State<HomePage> {
 
   Future<void> _guardarRegistro() async {
     final box = Hive.box<Registro>('registros');
-
     final timestamp = _registroEnEdicion?.timestamp ?? DateTime.now();
     final idRegistro = _registroEnEdicion?.idRegistro ?? _uuid.v4();
 
@@ -377,7 +364,6 @@ class _HomePageState extends State<HomePage> {
 
   void _mostrarListaRegistros(BuildContext context) {
     final box = Hive.box<Registro>('registros');
-
     showModalBottomSheet(
       context: context,
       builder: (ctx) {
@@ -423,7 +409,6 @@ class _HomePageState extends State<HomePage> {
     _limpiarFormulario();
     _registroEnEdicion = reg;
     _indiceEdicion = index;
-
     _nombreController.text = reg.nombreCliente ?? '';
     _instagramController.text = reg.instagram ?? '';
     _correoController.text = reg.correo ?? '';
@@ -463,27 +448,19 @@ class _HomePageState extends State<HomePage> {
         type: FileType.custom,
         allowedExtensions: ['csv'],
       );
-
       if (result != null) {
         final file = File(result.files.single.path!);
         final csv = await file.readAsString();
-        
-        // Parsear el CSV usando ';' como separador de columnas
         List<List<dynamic>> rows = const CsvToListConverter(fieldDelimiter: ';').convert(csv);
-        
         if (rows.isEmpty) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(content: Text('❌ El archivo CSV está vacío')),
           );
           return;
         }
-
-        // Obtener encabezados (trim + lowercase)
         List<String> headers = rows[0]
           .map((e) => e.toString().toLowerCase().trim())
           .toList();
-        
-        // Validar que tenga las columnas necesarias
         final requiredColumns = ['id', 'nombre', 'categoria', 'linea', 'colores', 'tallas'];
         for (String col in requiredColumns) {
           if (!headers.contains(col)) {
@@ -493,8 +470,6 @@ class _HomePageState extends State<HomePage> {
             return;
           }
         }
-
-        // Convertir filas a inventario
         List<Map<String, dynamic>> inventario = [];
         for (int i = 1; i < rows.length; i++) {
           final row = rows[i];
@@ -504,13 +479,11 @@ class _HomePageState extends State<HomePage> {
           final lineaIndex = headers.indexOf('linea');
           final coloresIndex = headers.indexOf('colores');
           final tallasIndex = headers.indexOf('tallas');
-
-            final producto = {
+          final producto = {
             'id': row[idIndex]?.toString() ?? '',
             'nombre': row[nombreIndex]?.toString() ?? '',
             'categoria': row[categoriaIndex]?.toString() ?? '',
             'linea': row[lineaIndex]?.toString() ?? '',
-            // Acepta separadores internos ',' o '|' dentro de la columna de colores/tallas
             'colores': (row[coloresIndex]?.toString() ?? '')
               .split(RegExp(r'[,|]'))
               .map((c) => c.trim())
@@ -521,21 +494,17 @@ class _HomePageState extends State<HomePage> {
               .map((t) => t.trim())
               .where((t) => t.isNotEmpty)
               .toList(),
-            };
-
+          };
           if (producto['id'].toString().isNotEmpty) {
             inventario.add(producto);
           }
         }
-
         if (inventario.isEmpty) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(content: Text('❌ No se encontraron productos válidos en el CSV')),
           );
           return;
         }
-
-        // Mostrar diálogo de vista previa
         bool confirmar = false;
         await showDialog<bool>(
           context: context,
@@ -571,7 +540,9 @@ class _HomePageState extends State<HomePage> {
                                 style: const TextStyle(fontWeight: FontWeight.bold),
                               ),
                               subtitle: Text(
-                                '${prod['categoria']} - ${prod['linea']}\nColores: ${(prod['colores'] as List).join(', ')}\nTallas: ${(prod['tallas'] as List).join(', ')}',
+                                '${prod['categoria']} - ${prod['linea']}\n'
+                                'Colores: ${(prod['colores'] as List).join(', ')}\n'
+                                'Tallas: ${(prod['tallas'] as List).join(', ')}',
                                 maxLines: 3,
                                 overflow: TextOverflow.ellipsis,
                               ),
@@ -600,12 +571,9 @@ class _HomePageState extends State<HomePage> {
             );
           },
         );
-
         if (!confirmar) {
           return;
         }
-
-        // Guardar inventario en Hive: limpiar inventario previo y guardar por id
         final tempBox = Hive.box('temp_productos');
         await tempBox.clear();
         for (var producto in inventario) {
@@ -614,12 +582,9 @@ class _HomePageState extends State<HomePage> {
             await tempBox.put(id, producto);
           }
         }
-
-        // Recargar inventario
         setState(() {
           _inventarioFuture = _loadInventarioCompleto();
         });
-
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('✅ Inventario cargado: ${inventario.length} productos')),
         );
@@ -637,16 +602,13 @@ class _HomePageState extends State<HomePage> {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('No hay registros')));
       return;
     }
-
     final headers = [
       'ID_Registro',
       'Fecha', 'ID_Producto', 'Producto', 'Color', 'Talla', 'Nombre_Cliente',
       'Instagram', 'Correo', 'Sexo', 'Rango_Edad', 'Lugar_Residencia', 'Comentarios'
     ];
-
     final dir = await getApplicationDocumentsDirectory();
     final now = DateTime.now().millisecondsSinceEpoch;
-
     if (formato == 'excel') {
       final excel = Excel.createExcel();
       final sheet = excel['Registros'];
@@ -730,7 +692,6 @@ class _HomePageState extends State<HomePage> {
                         fontWeight: FontWeight.bold,
                       ),
                     ),
-                    // ✅ Menú con solo 2 opciones
                     PopupMenuButton<String>(
                       onSelected: (String result) {
                         switch (result) {
@@ -822,7 +783,6 @@ class _HomePageState extends State<HomePage> {
                                 ],
                               ),
                             ),
-
                           DropdownButtonFormField<String>(
                             initialValue: selectedProduct,
                             hint: Text('Producto', style: const TextStyle(color: Colors.white70)),
@@ -856,7 +816,6 @@ class _HomePageState extends State<HomePage> {
                               })
                             ],
                           ),
-
                           if (colors.isNotEmpty)
                             DropdownButtonFormField<String>(
                               initialValue: selectedColor,
@@ -886,7 +845,6 @@ class _HomePageState extends State<HomePage> {
                                 }).toList(),
                               ],
                             ),
-
                           if (sizes.isNotEmpty)
                             DropdownButtonFormField<String>(
                               initialValue: selectedSize,
@@ -916,7 +874,6 @@ class _HomePageState extends State<HomePage> {
                                 }).toList(),
                               ],
                             ),
-
                           const SizedBox(height: 10),
                           ElevatedButton.icon(
                             onPressed: _agregarProductoALista,
@@ -927,17 +884,14 @@ class _HomePageState extends State<HomePage> {
                               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                             ),
                           ),
-
                           const SizedBox(height: 20),
                           const Text('Datos del Cliente', style: TextStyle(fontWeight: FontWeight.bold, color: Colors.white)),
-
                           _campoConEtiquetaBlanca('Nombre', _nombreController),
                           const SizedBox(height: 12),
                           _campoConEtiquetaBlanca('Instagram', _instagramController),
                           const SizedBox(height: 12),
                           _campoConEtiquetaBlanca('Correo', _correoController),
                           const SizedBox(height: 12),
-
                           _dropdownConEtiquetaBlanca(
                             label: 'Sexo',
                             value: _sexoSeleccionado,
@@ -950,7 +904,6 @@ class _HomePageState extends State<HomePage> {
                             onChanged: (value) => setState(() => _sexoSeleccionado = value),
                           ),
                           const SizedBox(height: 12),
-
                           _dropdownConEtiquetaBlanca(
                             label: 'Rango de Edad',
                             value: _rangoEdadSeleccionado,
@@ -967,21 +920,15 @@ class _HomePageState extends State<HomePage> {
                             onChanged: (value) => setState(() => _rangoEdadSeleccionado = value),
                           ),
                           const SizedBox(height: 12),
-
-                          _dropdownConEtiquetaBlanca(
-                            label: 'Lugar de Residencia',
-                            value: _lugarResidenciaSeleccionado,
-                            hint: 'Lugar de Residencia',
-                            items: const [
-                              DropdownMenuItem<String>(value: null, child: Text('Lugar de Residencia', style: TextStyle(color: Colors.black))),
-                              DropdownMenuItem<String>(value: 'Isla de Maipo', child: Text('Isla de Maipo', style: TextStyle(color: Colors.black))),
-                              DropdownMenuItem<String>(value: 'Provincia de Talagante', child: Text('Provincia de Talagante', style: TextStyle(color: Colors.black))),
-                              DropdownMenuItem<String>(value: 'Santiago', child: Text('Santiago', style: TextStyle(color: Colors.black))),
-                              DropdownMenuItem<String>(value: 'Otro', child: Text('Otro', style: TextStyle(color: Colors.black))),
-                            ],
-                            onChanged: (value) => setState(() => _lugarResidenciaSeleccionado = value),
+                          // ✅ LUGAR DE RESIDENCIA ACTUALIZADO — SIN ERRORES
+                          ComunaSearchField(
+                            initialValue: _lugarResidenciaSeleccionado,
+                            onChanged: (String comuna) {
+                              setState(() {
+                                _lugarResidenciaSeleccionado = comuna;
+                              });
+                            },
                           ),
-
                           const SizedBox(height: 12),
                           TextField(
                             controller: _comentariosController,
@@ -989,7 +936,6 @@ class _HomePageState extends State<HomePage> {
                             maxLines: 2,
                             style: const TextStyle(color: Colors.white),
                           ),
-
                           const SizedBox(height: 30),
                           ElevatedButton(
                             onPressed: _guardarRegistro,
@@ -1039,10 +985,10 @@ class _HomePageState extends State<HomePage> {
         filled: true,
         fillColor: Color(0xFF6A66E3),
       ),
-      style: const TextStyle(color: Colors.white), // ✅ Texto blanco en campo
-      dropdownColor: Colors.white, // ✅ Fondo blanco en menú
+      style: const TextStyle(color: Colors.white),
+      dropdownColor: Colors.white,
       onChanged: onChanged,
-      items: items, // ✅ Cada item ya tiene texto negro
+      items: items,
     );
   }
 

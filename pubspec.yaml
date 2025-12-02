@@ -29,6 +29,7 @@ flutter:
   uses-material-design: true
   assets:
     - assets/inventario.json
+    - assets/comunas_chile.json
 
 flutter_launcher_icons:
   android: true
